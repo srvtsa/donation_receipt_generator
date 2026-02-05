@@ -1,0 +1,5 @@
+.venv
+receipts/
+receipts_2/
+*.xlsx
+.DS_Store
