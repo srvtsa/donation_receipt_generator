@@ -6,16 +6,18 @@ Reads Excel file and generates individual Word documents from a template.
 
 import openpyxl
 from docx import Document
-from docx.oxml import parse_xml
-from docx.oxml.ns import nsdecls
 from pathlib import Path
 import sys
+import shutil
+import subprocess
 from num2words import num2words
 from datetime import datetime
+
 
 def is_row_empty(row_data):
     """Check if all cells in a row are empty"""
     return all(cell is None or str(cell).strip() == '' for cell in row_data)
+
 
 def generate_receipts(excel_file, template_file, output_dir='receipts'):
     """
@@ -96,7 +98,7 @@ def generate_receipts(excel_file, template_file, output_dir='receipts'):
                 else:
                     # Format date if it's a datetime object
                     if isinstance(value, datetime):
-                        formatted_date = value.strftime('%d-%m-%Y')
+                        formatted_date = value.strftime('%d/%m/%Y')
                     else:
                         formatted_date = str(value).strip()
                     # Update last_donation_date
@@ -107,9 +109,11 @@ def generate_receipts(excel_file, template_file, output_dir='receipts'):
                     if value:
                         try:
                             num = float(value)
-                            replacements[placeholder] = num2words(num, lang='en').title()
+                            words = num2words(num, lang='en').title()
+                            replacements[placeholder] = f"{words} Rupees only"
                         except (ValueError, TypeError):
-                            replacements[placeholder] = str(value).strip()
+                            text = str(value).strip()
+                            replacements[placeholder] = f"{text} Rupees only" if text else ''
                     else:
                         replacements[placeholder] = ''
                 else:
@@ -145,6 +149,49 @@ def generate_receipts(excel_file, template_file, output_dir='receipts'):
 
     print(f"\nGeneration complete! {receipt_number} receipts created in '{output_dir}/'")
 
+
+def convert_docs_to_pdf(output_dir):
+    """Convert all .docx files in `output_dir` to PDF using LibreOffice (`soffice`).
+
+    This preserves layout, styling, and images much more faithfully than a
+    text-based conversion. Requires LibreOffice installed and `soffice` on PATH.
+    """
+    out_path = Path(output_dir)
+    docx_files = list(out_path.glob('*.docx'))
+    if not docx_files:
+        print('No .docx files found to convert.')
+        return
+
+    soffice = shutil.which('soffice') or shutil.which('libreoffice')
+    if not soffice:
+        print('LibreOffice `soffice` not found on PATH. Install LibreOffice to enable high-fidelity conversion.')
+        return
+
+    any_failed = False
+    for f in docx_files:
+        try:
+            res = subprocess.run([soffice, '--headless', '--convert-to', 'pdf', '--outdir', str(out_path), str(f)], capture_output=True)
+            if res.returncode != 0:
+                stderr = res.stderr.decode().strip()
+                print(f'LibreOffice failed for {f}: {stderr}')
+                any_failed = True
+            else:
+                out_pdf = out_path / f.with_suffix('.pdf').name
+                if out_pdf.exists():
+                    print(f'Created: {out_pdf}')
+                else:
+                    print(f'LibreOffice reported success but {out_pdf} not found')
+                    any_failed = True
+        except Exception as e:
+            print(f'LibreOffice conversion failed for {f}: {e}')
+            any_failed = True
+
+    if any_failed:
+        print('Some files failed to convert.')
+    else:
+        print('Converted .docx to PDF using LibreOffice.')
+
+
 if __name__ == "__main__":
     # Configuration
     EXCEL_FILE = "donations.xlsx"  # Change this to your Excel file name
@@ -162,3 +209,36 @@ if __name__ == "__main__":
 
     # Generate receipts
     generate_receipts(EXCEL_FILE, TEMPLATE_FILE, OUTPUT_DIR)
+
+    # Ask whether to convert generated .docx files to PDF
+    while True:
+        resp = input('Convert all outputted .docx to PDF? (y/n): ').strip().lower()
+        if resp in ('y', 'n'):
+            break
+        print("Please enter 'y' or 'n'.")
+
+    if resp == 'y':
+        convert_docs_to_pdf(OUTPUT_DIR)
+    else:
+        print('Skipping PDF conversion.')
+
+    # Ask whether to delete the generated .docx files
+    while True:
+        resp_del = input('Delete all generated .docx files in "' + OUTPUT_DIR + '"? (y/n): ').strip().lower()
+        if resp_del in ('y', 'n'):
+            break
+        print("Please enter 'y' or 'n'.")
+
+    if resp_del == 'y':
+        deleted_any = False
+        for docx_file in Path(OUTPUT_DIR).glob('*.docx'):
+            try:
+                docx_file.unlink()
+                print(f'Deleted: {docx_file}')
+                deleted_any = True
+            except Exception as e:
+                print(f'Failed to delete {docx_file}: {e}')
+        if not deleted_any:
+            print('No .docx files found to delete.')
+    else:
+        print('Keeping .docx files.')
