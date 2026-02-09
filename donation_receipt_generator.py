@@ -67,6 +67,7 @@ def generate_receipts(excel_file, template_file, output_dir='receipts'):
     # Track row number for output (skips empty rows)
     receipt_number = 0
     last_donation_date = None
+    last_payment_mode = None
 
     # Process each row (skip header)
     for row_idx in range(2, ws.max_row + 1):
@@ -117,8 +118,15 @@ def generate_receipts(excel_file, template_file, output_dir='receipts'):
                     else:
                         replacements[placeholder] = ''
                 else:
-                    # For other fields, use empty string if empty
-                    replacements[placeholder] = str(value).strip() if value else ''
+                    if placeholder == 'PAY_M':
+                        if value is None or str(value).strip() =='':
+                            replacements[placeholder] = last_payment_mode if last_payment_mode else ''
+                        else:
+                            last_payment_mode = str(value).strip()
+                            replacements[placeholder] = last_payment_mode
+                    else:
+                        # For other fields, use empty string if empty
+                        replacements[placeholder] = str(value).strip() if value else ''
 
         # Create a new document from template
         doc = Document(template_file)
