@@ -65,7 +65,7 @@ def generate_receipts(excel_file, template_file, output_dir='receipts'):
             col_indices[placeholder] = None
 
     # Track row number for output (skips empty rows)
-    receipt_number = 0
+    receipt_number = 741
     last_donation_date = None
     last_payment_mode = None
 
@@ -119,13 +119,19 @@ def generate_receipts(excel_file, template_file, output_dir='receipts'):
                         replacements[placeholder] = ''
                 else:
                     if placeholder == 'PAY_M':
-                        if value is None or str(value).strip() =='':
+                        if value is None or str(value).strip() == '':
                             replacements[placeholder] = last_payment_mode if last_payment_mode else ''
                         else:
                             last_payment_mode = str(value).strip()
                             replacements[placeholder] = last_payment_mode
+                    elif placeholder == 'PH_NO':
+                        if value is None or str(value).strip() == '':
+                            replacements[placeholder] = ''
+                        elif isinstance(value, float) and value.is_integer():
+                            replacements[placeholder] = str(int(value))
+                        else:
+                            replacements[placeholder] = str(value).strip()
                     else:
-                        # For other fields, use empty string if empty
                         replacements[placeholder] = str(value).strip() if value else ''
 
         # Create a new document from template
